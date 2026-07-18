@@ -39,3 +39,26 @@ tasks: acceptance collapses and every rejected token costs a wasted verify slot.
 python3 run_experiments.py
 open dashboard/index.html
 ```
+
+## Evaluate against a real model
+
+`providers.py` (vendored, standard-library only) is a unified adapter for
+**OpenAI, Anthropic (Claude), Google Gemini, and xAI (Grok)**. Set the relevant
+key and the simulated backend can be swapped for a live model:
+
+```bash
+export ANTHROPIC_API_KEY=sk-ant-...   # or OPENAI_API_KEY / GEMINI_API_KEY / XAI_API_KEY
+python3 -c "from providers import chat; print(chat('anthropic','claude-sonnet-5','Say hi'))"
+```
+
+The simulated path remains the default so the repo runs with zero cost and no keys.
+Real calls hit paid third-party APIs; nothing contacts a network unless you pass a
+provider explicitly.
+
+## Real GPU numbers (Google Colab)
+
+`speculative_colab.ipynb` reproduces these results on an actual open model using a free Colab **T4
+GPU** (Runtime > Change runtime type > T4). Upload it to
+[colab.research.google.com](https://colab.research.google.com) and run top to
+bottom; it produces the same metrics the simulated dashboard shows, measured on
+real hardware.
