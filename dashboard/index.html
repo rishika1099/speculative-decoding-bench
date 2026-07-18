@@ -1,0 +1,101 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Speculative Decoding Benchmark</title>
+<link rel="stylesheet" href="viz.css">
+</head>
+<body>
+<div class="wrap">
+  <header class="page-head">
+    <div class="crumb">LLM Systems Portfolio / 05</div>
+    <h1>Speculative Decoding Benchmark</h1>
+    <p>Draft model proposes gamma tokens, a 70B verifier accepts or rejects. Speedup and acceptance across draft sizes, gamma, and task types; closed form validated by Monte Carlo.</p>
+  </header>
+
+  <div class="tiles" id="tiles"></div>
+
+  <div class="grid2">
+    <div class="card">
+      <h2>Speedup vs gamma by draft model</h2>
+      <p class="sub">chat task; values below 1.0 mean speculation is slower than plain decoding</p>
+      <div id="c-curves"></div>
+    </div>
+    <div class="card">
+      <h2>Closed form vs Monte Carlo</h2>
+      <p class="sub">1B draft, chat; the token-level simulation matches the formula</p>
+      <div id="c-mc"></div>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>Acceptance rate: draft size x task</h2>
+    <p class="sub">probability the verifier accepts a drafted token; code drafts well, creative writing does not</p>
+    <div id="c-heat"></div>
+  </div>
+
+  <div class="grid2">
+    <div class="card">
+      <h2>Best speedup per task</h2>
+      <p class="sub">optimal draft + gamma chosen per task</p>
+      <div id="c-best"></div>
+    </div>
+    <div class="card">
+      <h2>Draft model memory overhead</h2>
+      <p class="sub">extra GPU memory to hold the draft (fp16)</p>
+      <div id="c-mem"></div>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>Recommended configuration per task</h2>
+    <div id="t-best"></div>
+  </div>
+</div>
+
+<script src="data.js"></script>
+<script src="charts.js"></script>
+<script>
+const D = window.DATA, C = window.Charts;
+const h = D.headline;
+
+C.tiles(document.getElementById("tiles"), [
+  { k: "Best speedup", v: h.best_speedup + "x", d: h.best_cfg, dir: "up" },
+  { k: "Code-task speedup", v: h.code_speedup + "x", dir: "up" },
+  { k: "Worst creative config", v: h.worst_creative + "x", d: "speculation can lose", dir: "down" },
+]);
+
+C.line(document.getElementById("c-curves"), {
+  x: D.curves.gammas,
+  series: Object.keys(D.curves.series).map(d => ({ name: d + " draft", values: D.curves.series[d] })),
+  unit: "speedup x", xLabel: "gamma (drafted tokens)", digits: 2,
+});
+C.line(document.getElementById("c-mc"), {
+  x: D.mc.gammas,
+  series: [
+    { name: "closed form", values: D.mc.closed_form },
+    { name: "Monte Carlo", values: D.mc.monte_carlo, color: "var(--s3)" },
+  ], unit: "speedup x", xLabel: "gamma", digits: 2,
+});
+C.heatmap(document.getElementById("c-heat"), {
+  rows: D.heat.drafts.map(d => d + " draft"), cols: D.heat.tasks,
+  values: D.heat.values, showValues: true, digits: 2, unit: "acceptance", min: 0.3, max: 1.0,
+});
+C.bar(document.getElementById("c-best"), {
+  labels: D.best.map(b => b.task), values: D.best.map(b => b.speedup),
+  unit: "x", showValues: true, digits: 2, color: "var(--s2)",
+});
+C.bar(document.getElementById("c-mem"), {
+  labels: Object.keys(D.mem), values: Object.values(D.mem),
+  unit: "GB", showValues: true, digits: 2, color: "var(--s5)",
+});
+C.table(document.getElementById("t-best"),
+  [{ key: "task", label: "Task" }, { key: "draft", label: "Best draft" },
+   { key: "gamma", label: "Gamma", num: true }, { key: "speedup", label: "Speedup", num: true },
+   { key: "worst", label: "Worst config (speedup)" }],
+  D.best.map(b => ({ task: b.task, draft: b.draft, gamma: b.gamma,
+                     speedup: b.speedup + "x", worst: b.worst_cfg + " (" + b.worst_speedup + "x)" })));
+</script>
+</body>
+</html>
