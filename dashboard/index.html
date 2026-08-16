@@ -11,46 +11,49 @@
   <header class="page-head">
     <div class="crumb">LLM Systems Portfolio / 05</div>
     <h1>Speculative Decoding Benchmark</h1>
-    <p>Draft model proposes gamma tokens, a 70B verifier accepts or rejects. Speedup and acceptance across draft sizes, gamma, and task types; closed form validated by Monte Carlo.</p>
+    <p id="sub">A small draft model proposes tokens; the target verifies them. Acceptance and wall-clock speedup measured on local hardware.</p>
   </header>
 
   <div class="tiles" id="tiles"></div>
 
-  <div class="grid2">
-    <div class="card">
-      <h2>Speedup vs gamma by draft model</h2>
-      <p class="sub">chat task; values below 1.0 mean speculation is slower than plain decoding</p>
-      <div id="c-curves"></div>
-    </div>
-    <div class="card">
-      <h2>Closed form vs Monte Carlo</h2>
-      <p class="sub">1B draft, chat; the token-level simulation matches the formula</p>
-      <div id="c-mc"></div>
-    </div>
-  </div>
-
-  <div class="card">
-    <h2>Acceptance rate: draft size x task</h2>
-    <p class="sub">probability the verifier accepts a drafted token; code drafts well, creative writing does not</p>
-    <div id="c-heat"></div>
+  <div class="card" style="border-left:3px solid var(--status-critical)">
+    <h2>Headline: speculation <em>lost</em> on 3 of 4 tasks here — and that is the useful result</h2>
+    <p class="sub" style="margin:0" id="why"></p>
   </div>
 
   <div class="grid2">
     <div class="card">
-      <h2>Best speedup per task</h2>
-      <p class="sub">optimal draft + gamma chosen per task</p>
-      <div id="c-best"></div>
+      <h2>Speedup by task</h2>
+      <p class="sub">measured tokens/sec with speculation ÷ without. Below 1.0 means speculation made it slower.</p>
+      <div id="c-task"></div>
     </div>
     <div class="card">
-      <h2>Draft model memory overhead</h2>
-      <p class="sub">extra GPU memory to hold the draft (fp16)</p>
-      <div id="c-mem"></div>
+      <h2>Draft acceptance rate by task</h2>
+      <p class="sub">share of emitted tokens the verifier actually kept from the draft</p>
+      <div id="c-accept"></div>
     </div>
   </div>
 
   <div class="card">
-    <h2>Recommended configuration per task</h2>
-    <div id="t-best"></div>
+    <h2>Theory vs measurement across gamma</h2>
+    <p class="sub" id="theory-sub"></p>
+    <div id="c-theory"></div>
+  </div>
+
+  <div class="card">
+    <h2>Raw throughput: baseline vs speculative</h2>
+    <p class="sub">measured tokens/sec, per task</p>
+    <div id="c-tps"></div>
+  </div>
+
+  <div class="card">
+    <h2>Full results</h2>
+    <div id="t-all"></div>
+  </div>
+
+  <div class="card" style="border-left:3px solid var(--s3)">
+    <h2>What would make it win</h2>
+    <p class="sub" style="margin:0">Speculative decoding pays off when the draft is nearly free relative to the target — roughly <code>c &lt; 0.05</code>. That means a very large target (70B+) paired with a tiny draft (under ~1B), where the target is heavily memory-bandwidth-bound and the draft is not. This run used a 1.5B target and a 0.5B draft, a 3x gap, giving <code>c = 0.43</code>. The published multi-x speedups are real, but they live in a parameter regime that a 1.5B target on a laptop cannot reach. Measuring it is how you find that out.</p>
   </div>
 </div>
 
@@ -58,44 +61,65 @@
 <script src="charts.js"></script>
 <script>
 const D = window.DATA, C = window.Charts;
-const h = D.headline;
+const T = D.tasks, PT = D.per_task, GS = D.gamma_sweep, h = D.headline, TH = D.theory;
+document.getElementById("sub").innerHTML +=
+  ` <strong>${D.target_model}</strong> verified, drafted by <strong>${D.draft_model}</strong>, on ${D.hardware}, ${D.generated_at}.`;
 
 C.tiles(document.getElementById("tiles"), [
-  { k: "Best speedup", v: h.best_speedup + "x", d: h.best_cfg, dir: "up" },
-  { k: "Code-task speedup", v: h.code_speedup + "x", dir: "up" },
-  { k: "Worst creative config", v: h.worst_creative + "x", d: "speculation can lose", dir: "down" },
+  { k: "Data source", v: "Real", d: "measured on local GPU" },
+  { k: "Best speedup", v: h.best_speedup_x + "x", d: h.best_task + " @ gamma " + h.best_gamma,
+    dir: h.best_speedup_x > 1 ? "up" : "down" },
+  { k: "Worst speedup", v: h.worst_speedup_x + "x", d: h.worst_task + " — slower than no speculation", dir: "down" },
+  { k: "Mean acceptance", v: h.mean_acceptance_pct + "%", d: "drafts kept by the verifier" },
 ]);
 
-C.line(document.getElementById("c-curves"), {
-  x: D.curves.gammas,
-  series: Object.keys(D.curves.series).map(d => ({ name: d + " draft", values: D.curves.series[d] })),
-  unit: "speedup x", xLabel: "gamma (drafted tokens)", digits: 2,
+document.getElementById("why").innerHTML =
+  `Acceptance was actually decent (<strong>${h.mean_acceptance_pct}%</strong> of tokens came from the draft), ` +
+  `so the draft model was guessing well. It still lost, because drafting a token here costs ` +
+  `<strong>${(TH.draft_cost_ratio_c * 100).toFixed(0)}%</strong> of what a target token costs — the two models are only ` +
+  `3x apart in size. Every rejected draft is wasted work at nearly full price, and raising gamma made it worse, ` +
+  `not better. Only <strong>${h.best_task}</strong> (the most predictable token stream) came out ahead at ` +
+  `<strong>${h.best_speedup_x}x</strong>.`;
+
+C.bar(document.getElementById("c-task"), {
+  labels: T, values: T.map(t => PT[t].speedup_x),
+  unit: "speedup x", showValues: true, digits: 2,
+  color: T.map(t => PT[t].speedup_x > 1 ? "var(--s2)" : "var(--status-critical)"),
 });
-C.line(document.getElementById("c-mc"), {
-  x: D.mc.gammas,
+C.bar(document.getElementById("c-accept"), {
+  labels: T, values: T.map(t => PT[t].acceptance_pct),
+  unit: "%", showValues: true, digits: 1, color: "var(--s5)",
+});
+
+document.getElementById("theory-sub").innerHTML =
+  `The closed-form model is <code>speedup = E[tokens per cycle] / (gamma·c + 1)</code>. Feeding it the ` +
+  `<em>measured</em> acceptance and the <em>measured</em> cost ratio c = ${TH.draft_cost_ratio_c} reproduces the real ` +
+  `numbers within ~0.15 and gets the direction right. The theory was never wrong — the simulated version of this ` +
+  `project simply assumed a draft ~35x cheaper than what these two models actually give.`;
+C.line(document.getElementById("c-theory"), {
+  x: GS.gammas,
   series: [
-    { name: "closed form", values: D.mc.closed_form },
-    { name: "Monte Carlo", values: D.mc.monte_carlo, color: "var(--s3)" },
-  ], unit: "speedup x", xLabel: "gamma", digits: 2,
+    { name: "predicted (closed form)", values: TH.predicted_speedup_x },
+    { name: "measured", values: GS.speedup_x, color: "var(--s6)" },
+  ], unit: "speedup x", xLabel: "gamma (tokens drafted per cycle)", digits: 2,
 });
-C.heatmap(document.getElementById("c-heat"), {
-  rows: D.heat.drafts.map(d => d + " draft"), cols: D.heat.tasks,
-  values: D.heat.values, showValues: true, digits: 2, unit: "acceptance", min: 0.3, max: 1.0,
+
+C.groupedBar(document.getElementById("c-tps"), {
+  labels: T,
+  series: [
+    { name: "baseline (no draft)", values: T.map(t => PT[t].baseline_tok_per_s) },
+    { name: "speculative", values: T.map(t => PT[t].tok_per_s), color: "var(--s3)" },
+  ], unit: "tok/s",
 });
-C.bar(document.getElementById("c-best"), {
-  labels: D.best.map(b => b.task), values: D.best.map(b => b.speedup),
-  unit: "x", showValues: true, digits: 2, color: "var(--s2)",
-});
-C.bar(document.getElementById("c-mem"), {
-  labels: Object.keys(D.mem), values: Object.values(D.mem),
-  unit: "GB", showValues: true, digits: 2, color: "var(--s5)",
-});
-C.table(document.getElementById("t-best"),
-  [{ key: "task", label: "Task" }, { key: "draft", label: "Best draft" },
-   { key: "gamma", label: "Gamma", num: true }, { key: "speedup", label: "Speedup", num: true },
-   { key: "worst", label: "Worst config (speedup)" }],
-  D.best.map(b => ({ task: b.task, draft: b.draft, gamma: b.gamma,
-                     speedup: b.speedup + "x", worst: b.worst_cfg + " (" + b.worst_speedup + "x)" })));
+
+C.table(document.getElementById("t-all"),
+  [{key:"t",label:"Task"},{key:"b",label:"Baseline tok/s",num:true},
+   {key:"s",label:"Speculative tok/s",num:true},{key:"a",label:"Acceptance",num:true},
+   {key:"x",label:"Speedup",num:true},{key:"v",label:"Verdict"}],
+  T.map(t => ({ t, b: PT[t].baseline_tok_per_s, s: PT[t].tok_per_s,
+                a: PT[t].acceptance_pct + "%", x: PT[t].speedup_x + "x",
+                v: PT[t].speedup_x > 1 ? '<span class="pill good">faster</span>'
+                                       : '<span class="pill bad">slower</span>' })));
 </script>
 </body>
 </html>

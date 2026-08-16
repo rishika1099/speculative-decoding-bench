@@ -1,5 +1,16 @@
 # Speculative Decoding Benchmark
 
+> **These results are REAL.** Measured 2026-08-16 15:50 on **Apple M4, 16 GB unified memory (MLX / Metal)**:
+> **Qwen2.5-1.5B-Instruct (4bit)** verified, drafted by **Qwen2.5-0.5B-Instruct (4bit)**, via MLX.
+> Reproduce with: `pip install mlx-lm && python3 run_real.py`
+>
+> **Finding:** speculation *lost* on 3 of 4 tasks (best 1.21x on code,
+> worst 0.87x on creative). Acceptance was fine (54.1%);
+> the draft simply is not cheap enough (c = 0.433). The closed-form model
+> predicts this correctly once the measured c is used - the theory holds, the
+> parameter regime does not.
+
+
 Evaluates speculative decoding (a small draft model proposes gamma tokens, the large
 model verifies them in one forward pass) across draft-model size, gamma, and task type.
 
